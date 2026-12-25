@@ -100,14 +100,14 @@ rooms.forEach(room => {
   scenes[room.id] = {
     "title": room.title,
     "type": "cubemap",
-    "cubeMap": [
-      `${room.id}/front.jpg`, // 23
-      `${room.id}/right.jpg`, // 26
-      `${room.id}/back.jpg`,  // 29
-      `${room.id}/down.jpg`,  // 38 (левая стена)
-      `${room.id}/left.jpg`,  // 32 (потолок)
-      `${room.id}/up.jpg`     // 35 (пол)
-    ],
+ "cubeMap": [
+   `${room.id}/front.jpg`, // 23 (перед)
+   `${room.id}/right.jpg`, // 26 (право)
+   `${room.id}/back.jpg`,  // 29 (зад)
+   `${room.id}/left.jpg`,  // 32 (лево)
+   `${room.id}/up.jpg`,    // 35 (верх / потолок)
+   `${room.id}/down.jpg`   // 38 (низ / пол)
+ ],
     "hotSpots": transitions[room.id] || []
   };
 });
