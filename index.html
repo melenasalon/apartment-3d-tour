@@ -8,7 +8,7 @@
   <script src="pannellum.js"></script>
   <style>
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    #panorama { width: 100%; height: 100%; }
+    #panorama { width: 100%; height: 100%; touch-action: none; }
 
     /* Компактное сворачиваемое меню для ПК и смартфонов */
     .menu-wrapper {
@@ -36,11 +36,26 @@
     .menu button:hover { background: #ffffff; }
     .menu button.active { background: #2563eb; color: #ffffff; }
 
-    /* Информер текущего ракурса и координат клика (для настройки) */
+    /* Регулятор скорости вращения */
+    .speed-control {
+      position: absolute; top: 12px; right: 12px; z-index: 20;
+      background: rgba(20, 20, 20, 0.82); color: #fff;
+      padding: 6px 12px; border-radius: 20px; font-size: 12px;
+      display: flex; align-items: center; gap: 8px;
+      backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.18);
+    }
+    .speed-control input[type="range"] {
+      width: 75px; cursor: pointer; accent-color: #2563eb;
+    }
+    @media (max-width: 600px) {
+      .speed-control { top: auto; bottom: 12px; left: 12px; right: auto; }
+    }
+
+    /* Информер текущего ракурса и координат клика */
     .debug-box {
       position: absolute; bottom: 12px; right: 12px; z-index: 20;
       background: rgba(0, 0, 0, 0.78); color: #00ff88;
-      font-family: monospace; font-size: 12px; padding: 8px 12px;
+      font-family: monospace; font-size: 11px; padding: 6px 10px;
       border-radius: 8px; pointer-events: none; line-height: 1.4;
       border: 1px solid rgba(255,255,255,0.15);
     }
@@ -55,14 +70,17 @@
   <div class="menu" id="room-menu"></div>
 </div>
 
+<div class="speed-control">
+  <span>Скорость: <b id="speed-val">2.5x</b></span>
+  <input type="range" id="speed-slider" min="0.5" max="6" step="0.5" value="2.5">
+</div>
+
 <div class="debug-box" id="debug-box">Загрузка...</div>
 <div id="panorama"></div>
 
 <script>
-// Определяем устройство: для телефона угол 60, для ПК — 100
 const isMobile = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const initialHfov = isMobile ? 60 : 100;
-
 const rooms = [
   { id: "room_6", title: "Прихожая 2" },
   { id: "room_5", title: "Прихожая 1" },
@@ -77,43 +95,43 @@ const rooms = [
 ];
 
 const transitions = {
-  "room_6": [ // Прихожая 2
+  "room_6": [
     { "pitch": -41.7, "yaw": 96.5, "type": "scene", "text": "В Гостиную 1", "sceneId": "room_0" },
     { "pitch": -35.8, "yaw": -16.4, "type": "scene", "text": "В Прихожую 1", "sceneId": "room_5" },
     { "pitch": -15.8, "yaw": 18.3, "type": "scene", "text": "В Туалет", "sceneId": "room_9" }
   ],
-  "room_5": [ // Прихожая 1
+  "room_5": [
     { "pitch": -35.5, "yaw": -177.9, "type": "scene", "text": "В Прихожую 2", "sceneId": "room_6" }
   ],
-  "room_9": [ // Туалет
+  "room_9": [
     { "pitch": -20.5, "yaw": -149.4, "type": "scene", "text": "В Прихожую 2", "sceneId": "room_6" }
   ],
-  "room_0": [ // Гостиная 1
+  "room_0": [
     { "pitch": -41.4, "yaw": 82.6, "type": "scene", "text": "В Прихожую 2", "sceneId": "room_6" },
     { "pitch": -6.5, "yaw": -105.4, "type": "scene", "text": "На Кухню", "sceneId": "room_3" },
     { "pitch": -19.3, "yaw": 1.1, "type": "scene", "text": "В Гостиную 2", "sceneId": "room_1" },
     { "pitch": -15.0, "yaw": 60.0, "type": "scene", "text": "В Туалет", "sceneId": "room_9" }
   ],
-  "room_3": [ // Кухня
+  "room_3": [
     { "pitch": -31.0, "yaw": -33.1, "type": "scene", "text": "В Гостиную 1", "sceneId": "room_0" }
   ],
-  "room_1": [ // Гостиная 2
+  "room_1": [
     { "pitch": -48.3, "yaw": -179.7, "type": "scene", "text": "В Гостиную 1", "sceneId": "room_0" },
     { "pitch": -32.9, "yaw": 0.3, "type": "scene", "text": "В Гостиную 3", "sceneId": "room_2" },
     { "pitch": -31.5, "yaw": -96.7, "type": "scene", "text": "На Лоджию", "sceneId": "room_4" }
   ],
-  "room_4": [ // Лоджия
+  "room_4": [
     { "pitch": -31.9, "yaw": 11.4, "type": "scene", "text": "В Гостиную 2", "sceneId": "room_1" }
   ],
-  "room_2": [ // Гостиная 3
+  "room_2": [
     { "pitch": -24.9, "yaw": 0.9, "type": "scene", "text": "В Гостиную 2", "sceneId": "room_1" },
     { "pitch": -18.5, "yaw": 103.0, "type": "scene", "text": "В Спальню 1", "sceneId": "room_7" }
   ],
-  "room_7": [ // Спальня 1
+  "room_7": [
     { "pitch": -44.5, "yaw": 116.3, "type": "scene", "text": "В Гостиную 3", "sceneId": "room_2" },
     { "pitch": -30.8, "yaw": -11.0, "type": "scene", "text": "В Спальню 2", "sceneId": "room_8" }
   ],
-  "room_8": [ // Спальня 2
+  "room_8": [
     { "pitch": -40.4, "yaw": -133.1, "type": "scene", "text": "В Спальню 1", "sceneId": "room_7" }
   ]
 };
@@ -161,40 +179,64 @@ const viewer = pannellum.viewer('panorama', {
     "hotSpotDebug": false,
     "hfov": initialHfov,
     "minHfov": 40,
-    "maxHfov": 120,
-    "friction": 0.05 // Быстрый, отзывчивый отклик при вращении
+    "maxHfov": 120
   },
   "scenes": scenes
 });
+const speedSlider = document.getElementById('speed-slider');
+const speedVal = document.getElementById('speed-val');
+let speedFactor = parseFloat(speedSlider.value);
 
-// Ускорение вращения мышью / пальцем и скролла колёсиком
+speedSlider.addEventListener('input', () => {
+  speedFactor = parseFloat(speedSlider.value);
+  speedVal.textContent = speedFactor.toFixed(1) + 'x';
+});
+
 const panoEl = document.getElementById('panorama');
 let isDragging = false, lastX = 0, lastY = 0;
-const speedMultiplier = isMobile ? 0.25 : 0.15; // Дополнительное ускорение свайпа/перетаскивания
 
 panoEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls')) return;
+  if (e.ctrlKey) return;
+  e.stopImmediatePropagation();
   isDragging = true;
   lastX = e.clientX;
   lastY = e.clientY;
-});
+}, true);
+
 window.addEventListener('pointermove', e => {
   if (!isDragging) return;
+  e.stopImmediatePropagation();
   const dx = e.clientX - lastX;
   const dy = e.clientY - lastY;
   lastX = e.clientX;
   lastY = e.clientY;
-  viewer.setYaw(viewer.getYaw() - dx * speedMultiplier, false);
-  viewer.setPitch(viewer.getPitch() + dy * speedMultiplier, false);
+
+  const baseSensitivity = isMobile ? 0.22 : 0.16;
+  viewer.setYaw(viewer.getYaw() - dx * baseSensitivity * speedFactor, false);
+  viewer.setPitch(viewer.getPitch() + dy * baseSensitivity * speedFactor, false);
+}, true);
+
+window.addEventListener('pointerup', e => {
+  if (!isDragging) return;
+  e.stopImmediatePropagation();
+  isDragging = false;
+}, true);
+
+['mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend'].forEach(evtName => {
+  panoEl.addEventListener(evtName, e => {
+    if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls') || e.ctrlKey) return;
+    e.stopImmediatePropagation();
+  }, true);
 });
-window.addEventListener('pointerup', () => { isDragging = false; });
 
-// Ускоренный зум колёсиком мыши
 panoEl.addEventListener('wheel', e => {
-  const step = e.deltaY > 0 ? 8 : -8;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const step = (e.deltaY > 0 ? 6 : -6) * Math.max(1, speedFactor * 0.6);
   viewer.setHfov(viewer.getHfov() + step, false);
-}, { passive: true });
+}, { passive: false, capture: true });
 
-// Обновление индикатора ракурса в реальном времени
 let lastClickText = "";
 setInterval(() => {
   const sceneId = viewer.getScene();
@@ -205,13 +247,12 @@ setInterval(() => {
   debugBox.innerHTML = `Сцена: <b>${sceneId}</b><br>Взгляд: pitch ${p}, yaw ${y} (hfov ${h})${lastClickText}`;
 }, 200);
 
-// Клик с зажатым Ctrl фиксирует точку для стрелки перехода
-viewer.on('mousedown', function(event) {
+panoEl.addEventListener('mousedown', function(event) {
   if (event.ctrlKey) {
     const coords = viewer.mouseEventToCoords(event);
     lastClickText = `<br>Точка клика: "pitch": ${coords[0].toFixed(1)}, "yaw": ${coords[1].toFixed(1)}`;
   }
-});
+}, true);
 
 viewer.on('scenechange', sceneId => {
   menu.classList.remove('open');
