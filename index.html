@@ -36,21 +36,6 @@
     .menu button:hover { background: #ffffff; }
     .menu button.active { background: #2563eb; color: #ffffff; }
 
-    /* Регулятор скорости вращения */
-    .speed-control {
-      position: absolute; top: 12px; right: 12px; z-index: 20;
-      background: rgba(20, 20, 20, 0.82); color: #fff;
-      padding: 6px 12px; border-radius: 20px; font-size: 12px;
-      display: flex; align-items: center; gap: 8px;
-      backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.18);
-    }
-    .speed-control input[type="range"] {
-      width: 75px; cursor: pointer; accent-color: #2563eb;
-    }
-    @media (max-width: 600px) {
-      .speed-control { top: auto; bottom: 12px; left: 12px; right: auto; }
-    }
-
     /* Информер текущего ракурса и координат клика */
     .debug-box {
       position: absolute; bottom: 12px; right: 12px; z-index: 20;
@@ -68,11 +53,6 @@
     <span id="current-room-label">Прихожая 2</span> ▾
   </button>
   <div class="menu" id="room-menu"></div>
-</div>
-
-<div class="speed-control">
-  <span>Скорость: <b id="speed-val">2.5x</b></span>
-  <input type="range" id="speed-slider" min="0.5" max="6" step="0.5" value="2.5">
 </div>
 
 <div class="debug-box" id="debug-box">Загрузка...</div>
@@ -183,25 +163,36 @@ const viewer = pannellum.viewer('panorama', {
   },
   "scenes": scenes
 });
-const speedSlider = document.getElementById('speed-slider');
-const speedVal = document.getElementById('speed-val');
-let speedFactor = parseFloat(speedSlider.value);
-
-speedSlider.addEventListener('input', () => {
-  speedFactor = parseFloat(speedSlider.value);
-  speedVal.textContent = speedFactor.toFixed(1) + 'x';
-});
-
 const panoEl = document.getElementById('panorama');
-let isDragging = false, lastX = 0, lastY = 0;
+const speedFactor = 1.0;
+const baseSensitivity = isMobile ? 0.22 : 0.16;
+
+let isDragging = false;
+let lastX = 0, lastY = 0;
+let velYaw = 0, velPitch = 0;
+let lastMoveTime = 0;
+
+// Цикл плавного инерционного движения после отпускания мыши/пальца
+function inertiaLoop() {
+  if (!isDragging && (Math.abs(velYaw) > 0.01 || Math.abs(velPitch) > 0.01)) {
+    viewer.setYaw(viewer.getYaw() + velYaw, false);
+    viewer.setPitch(viewer.getPitch() + velPitch, false);
+    velYaw *= 0.92;   // Коэффициент плавного торможения (0.90 - быстрее, 0.95 - дольше)
+    velPitch *= 0.92;
+  }
+  requestAnimationFrame(inertiaLoop);
+}
+requestAnimationFrame(inertiaLoop);
 
 panoEl.addEventListener('pointerdown', e => {
-  if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls')) return;
-  if (e.ctrlKey) return;
+  if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls') || e.ctrlKey) return;
   e.stopImmediatePropagation();
   isDragging = true;
+  velYaw = 0; // Мгновенно останавливаем инерцию при касании
+  velPitch = 0;
   lastX = e.clientX;
   lastY = e.clientY;
+  lastMoveTime = performance.now();
 }, true);
 
 window.addEventListener('pointermove', e => {
@@ -211,16 +202,28 @@ window.addEventListener('pointermove', e => {
   const dy = e.clientY - lastY;
   lastX = e.clientX;
   lastY = e.clientY;
+  lastMoveTime = performance.now();
 
-  const baseSensitivity = isMobile ? 0.22 : 0.16;
-  viewer.setYaw(viewer.getYaw() - dx * baseSensitivity * speedFactor, false);
-  viewer.setPitch(viewer.getPitch() + dy * baseSensitivity * speedFactor, false);
+  const dYaw = -dx * baseSensitivity * speedFactor;
+  const dPitch = dy * baseSensitivity * speedFactor;
+
+  viewer.setYaw(viewer.getYaw() + dYaw, false);
+  viewer.setPitch(viewer.getPitch() + dPitch, false);
+
+  // Запоминаем скорость импульса для инерции (с плавным сглаживанием)
+  velYaw = velYaw * 0.4 + dYaw * 0.6;
+  velPitch = velPitch * 0.4 + dPitch * 0.6;
 }, true);
 
 window.addEventListener('pointerup', e => {
   if (!isDragging) return;
   e.stopImmediatePropagation();
   isDragging = false;
+  // Если палец/мышь замерли перед отпусканием (> 60 мс), обнуляем инерцию
+  if (performance.now() - lastMoveTime > 60) {
+    velYaw = 0;
+    velPitch = 0;
+  }
 }, true);
 
 ['mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend'].forEach(evtName => {
@@ -233,7 +236,7 @@ window.addEventListener('pointerup', e => {
 panoEl.addEventListener('wheel', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
-  const step = (e.deltaY > 0 ? 6 : -6) * Math.max(1, speedFactor * 0.6);
+  const step = e.deltaY > 0 ? 6 : -6;
   viewer.setHfov(viewer.getHfov() + step, false);
 }, { passive: false, capture: true });
 
@@ -255,6 +258,8 @@ panoEl.addEventListener('mousedown', function(event) {
 }, true);
 
 viewer.on('scenechange', sceneId => {
+  velYaw = 0;
+  velPitch = 0;
   menu.classList.remove('open');
   document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
   const activeBtn = document.getElementById(`btn-${sceneId}`);
