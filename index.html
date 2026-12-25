@@ -59,6 +59,10 @@
 <div id="panorama"></div>
 
 <script>
+// Определяем устройство: для телефона угол 60, для ПК — 100
+const isMobile = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const initialHfov = isMobile ? 60 : 100;
+
 const rooms = [
   { id: "room_6", title: "Прихожая 2" },
   { id: "room_5", title: "Прихожая 1" },
@@ -128,7 +132,7 @@ rooms.forEach(room => {
   btn.id = `btn-${room.id}`;
   btn.onclick = () => {
     viewer.loadScene(room.id);
-    menu.classList.remove('open'); // Сворачиваем меню после выбора
+    menu.classList.remove('open');
   };
   menu.appendChild(btn);
 
@@ -136,6 +140,7 @@ rooms.forEach(room => {
     "title": room.title,
     "type": "cubemap",
     "yaw": room.id === "room_6" ? 90 : 0,
+    "hfov": initialHfov,
     "cubeMap": [
       `${room.id}/front.jpg`,
       `${room.id}/right.jpg`,
@@ -152,13 +157,42 @@ const viewer = pannellum.viewer('panorama', {
   "default": {
     "firstScene": "room_6",
     "autoLoad": true,
-    "sceneFadeDuration": 800,
+    "sceneFadeDuration": 600,
     "hotSpotDebug": false,
-    "hfov": 110,
-    "maxHfov": 110
+    "hfov": initialHfov,
+    "minHfov": 40,
+    "maxHfov": 120,
+    "friction": 0.05 // Быстрый, отзывчивый отклик при вращении
   },
   "scenes": scenes
 });
+
+// Ускорение вращения мышью / пальцем и скролла колёсиком
+const panoEl = document.getElementById('panorama');
+let isDragging = false, lastX = 0, lastY = 0;
+const speedMultiplier = isMobile ? 0.25 : 0.15; // Дополнительное ускорение свайпа/перетаскивания
+
+panoEl.addEventListener('pointerdown', e => {
+  isDragging = true;
+  lastX = e.clientX;
+  lastY = e.clientY;
+});
+window.addEventListener('pointermove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  viewer.setYaw(viewer.getYaw() - dx * speedMultiplier, false);
+  viewer.setPitch(viewer.getPitch() + dy * speedMultiplier, false);
+});
+window.addEventListener('pointerup', () => { isDragging = false; });
+
+// Ускоренный зум колёсиком мыши
+panoEl.addEventListener('wheel', e => {
+  const step = e.deltaY > 0 ? 8 : -8;
+  viewer.setHfov(viewer.getHfov() + step, false);
+}, { passive: true });
 
 // Обновление индикатора ракурса в реальном времени
 let lastClickText = "";
@@ -180,7 +214,7 @@ viewer.on('mousedown', function(event) {
 });
 
 viewer.on('scenechange', sceneId => {
-  menu.classList.remove('open'); // Скрываем меню при переходе по стрелке
+  menu.classList.remove('open');
   document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
   const activeBtn = document.getElementById(`btn-${sceneId}`);
   if (activeBtn) {
