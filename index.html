@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D-тур по квартире</title>
+  <link rel="stylesheet" href="https://jsdelivr.net"/>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    #panorama { width: 100%; height: 100%; }
+    .menu {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 10; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+      background: rgba(20, 20, 20, 0.75); backdrop-filter: blur(6px);
+      padding: 8px 12px; border-radius: 10px; max-width: 94%;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    }
+    .menu button {
+      background: rgba(255, 255, 255, 0.9); color: #111; border: none;
+      padding: 6px 12px; border-radius: 6px; cursor: pointer;
+      font-size: 13px; font-weight: 500; transition: all 0.2s;
+    }
+    .menu button:hover { background: #ffffff; transform: translateY(-1px); }
+    .menu button.active { background: #2563eb; color: #ffffff; }
+  </style>
+</head>
+<body>
+
+<div class="menu" id="room-menu"></div>
+<div id="panorama"></div>
+
+<script>
+// Соответствие папок room_0..room_9 вашим комнатам
+const rooms = [
+  { id: "room_5", title: "Прихожая 1" }, // preh1 (стартовая точка)
+  { id: "room_6", title: "Прихожая 2" }, // prih2
+  { id: "room_0", title: "Гостиная 1" }, // gost1
+  { id: "room_1", title: "Гостиная 2" }, // gost2
+  { id: "room_2", title: "Гостиная 3" }, // gost3
+  { id: "room_3", title: "Кухня" },      // kuh
+  { id: "room_7", title: "Спальня 1" },  // spal1
+  { id: "room_8", title: "Спальня 2" },  // spal2
+  { id: "room_4", title: "Лоджия" },     // lodg
+  { id: "room_9", title: "Туалет" }      // wc
+];
+
+// Настройка стрелок перехода внутри панорамы (координаты pitch/yaw можно уточнить при клике)
+const transitions = {
+  "room_5": [ // Из Прихожей 1
+    { "pitch": -5, "yaw": 0, "type": "scene", "text": "В Прихожую 2", "sceneId": "room_6" },
+    { "pitch": -5, "yaw": 90, "type": "scene", "text": "В Туалет", "sceneId": "room_9" }
+  ],
+  "room_6": [ // Из Прихожей 2
+    { "pitch": -5, "yaw": 180, "type": "scene", "text": "В Прихожую 1", "sceneId": "room_5" },
+    { "pitch": -5, "yaw": 0, "type": "scene", "text": "В Гостиную 1", "sceneId": "room_0" },
+    { "pitch": -5, "yaw": -90, "type": "scene", "text": "В Спальню 1", "sceneId": "room_7" }
+  ],
+  "room_0": [ // Из Гостиной 1
+    { "pitch": -5, "yaw": 180, "type": "scene", "text": "В Прихожую 2", "sceneId": "room_6" },
+    { "pitch": -5, "yaw": 45, "type": "scene", "text": "В Гостиную 2", "sceneId": "room_1" }
+  ],
+  "room_1": [ // Из Гостиной 2
+    { "pitch": -5, "yaw": -135, "type": "scene", "text": "В Гостиную 1", "sceneId": "room_0" },
+    { "pitch": -5, "yaw": 45, "type": "scene", "text": "В Гостиную 3", "sceneId": "room_2" },
+    { "pitch": -5, "yaw": 90, "type": "scene", "text": "На Кухню", "sceneId": "room_3" }
+  ],
+  "room_2": [ // Из Гостиной 3
+    { "pitch": -5, "yaw": -135, "type": "scene", "text": "В Гостиную 2", "sceneId": "room_1" },
+    { "pitch": -5, "yaw": 0, "type": "scene", "text": "На Лоджию", "sceneId": "room_4" }
+  ],
+  "room_3": [ // Из Кухни
+    { "pitch": -5, "yaw": -90, "type": "scene", "text": "В Гостиную 2", "sceneId": "room_1" }
+  ],
+  "room_4": [ // С Лоджии
+    { "pitch": -5, "yaw": 180, "type": "scene", "text": "В Гостиную 3", "sceneId": "room_2" }
+  ],
+  "room_7": [ // Из Спальни 1
+    { "pitch": -5, "yaw": 90, "type": "scene", "text": "В Прихожую 2", "sceneId": "room_6" },
+    { "pitch": -5, "yaw": 0, "type": "scene", "text": "В Спальню 2", "sceneId": "room_8" }
+  ],
+  "room_8": [ // Из Спальни 2
+    { "pitch": -5, "yaw": 180, "type": "scene", "text": "В Спальню 1", "sceneId": "room_7" }
+  ],
+  "room_9": [ // Из Туалета
+    { "pitch": -5, "yaw": -90, "type": "scene", "text": "В Прихожую 1", "sceneId": "room_5" }
+  ]
+};
+
+const scenes = {};
+const menu = document.getElementById('room-menu');
+
+rooms.forEach(room => {
+  const btn = document.createElement('button');
+  btn.textContent = room.title;
+  btn.id = `btn-${room.id}`;
+  btn.onclick = () => viewer.loadScene(room.id);
+  menu.appendChild(btn);
+
+  scenes[room.id] = {
+    "title": room.title,
+    "type": "cubemap",
+    "cubeMap": [
+      `${room.id}/front.jpg`, // 23
+      `${room.id}/right.jpg`, // 26
+      `${room.id}/back.jpg`,  // 29
+      `${room.id}/down.jpg`,  // 38 (левая стена)
+      `${room.id}/left.jpg`,  // 32 (потолок)
+      `${room.id}/up.jpg`     // 35 (пол)
+    ],
+    "hotSpots": transitions[room.id] || []
+  };
+});
+
+const viewer = pannellum.viewer('panorama', {
+  "default": {
+    "firstScene": "room_5",
+    "autoLoad": true,
+    "sceneFadeDuration": 800,
+    "hotSpotDebug": true
+  },
+  "scenes": scenes
+});
+
+// Подсветка активной кнопки в меню при переходе
+viewer.on('scenechange', sceneId => {
+  document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
+  const activeBtn = document.getElementById(`btn-${sceneId}`);
+  if (activeBtn) activeBtn.classList.add('active');
+});
+document.getElementById('btn-room_5').classList.add('active');
+</script>
+
+</body>
+</html>
