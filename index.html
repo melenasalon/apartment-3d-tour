@@ -31,21 +31,20 @@
 <div id="panorama"></div>
 
 <script>
-// Соответствие папок room_0..room_9 вашим комнатам
 const rooms = [
-  { id: "room_5", title: "Прихожая 1" }, // preh1 (стартовая точка)
-  { id: "room_6", title: "Прихожая 2" }, // prih2
-  { id: "room_0", title: "Гостиная 1" }, // gost1
-  { id: "room_1", title: "Гостиная 2" }, // gost2
-  { id: "room_2", title: "Гостиная 3" }, // gost3
-  { id: "room_3", title: "Кухня" },      // kuh
-  { id: "room_7", title: "Спальня 1" },  // spal1
-  { id: "room_8", title: "Спальня 2" },  // spal2
-  { id: "room_4", title: "Лоджия" },     // lodg
-  { id: "room_9", title: "Туалет" }      // wc
+  { id: "room_5", title: "Прихожая 1" }, // стартовая точка
+  { id: "room_6", title: "Прихожая 2" },
+  { id: "room_0", title: "Гостиная 1" },
+  { id: "room_1", title: "Гостиная 2" },
+  { id: "room_2", title: "Гостиная 3" },
+  { id: "room_3", title: "Кухня" },
+  { id: "room_7", title: "Спальня 1" },
+  { id: "room_8", title: "Спальня 2" },
+  { id: "room_4", title: "Лоджия" },
+  { id: "room_9", title: "Туалет" }
 ];
 
-// Настройка стрелок перехода внутри панорамы (координаты pitch/yaw можно уточнить при клике)
+// Стрелки перехода между комнатами (подставьте точные pitch и yaw для каждой двери)
 const transitions = {
   "room_5": [ // Из Прихожей 1
     { "pitch": -5, "yaw": 0, "type": "scene", "text": "В Прихожую 2", "sceneId": "room_6" },
@@ -100,14 +99,15 @@ rooms.forEach(room => {
   scenes[room.id] = {
     "title": room.title,
     "type": "cubemap",
- "cubeMap": [
-   `${room.id}/front.jpg`, // перед (front)
-   `${room.id}/right.jpg`, // право (right)
-   `${room.id}/down.jpg`,  // зад (back)
-   `${room.id}/back.jpg`,  // лево (left)
-   `${room.id}/left.jpg`,  // верх / потолок (up)
-   `${room.id}/up.jpg`     // низ / пол (down)
- ],
+    "yaw": room.id === "room_5" ? 90 : 0, // Начальный поворот для Прихожей 1 вправо
+    "cubeMap": [
+      `${room.id}/front.jpg`, // перед (front)
+      `${room.id}/right.jpg`, // право (right)
+      `${room.id}/down.jpg`,  // зад (back)
+      `${room.id}/back.jpg`,  // лево (left)
+      `${room.id}/left.jpg`,  // верх / потолок (up)
+      `${room.id}/up.jpg`     // низ / пол (down)
+    ],
     "hotSpots": transitions[room.id] || []
   };
 });
@@ -117,12 +117,19 @@ const viewer = pannellum.viewer('panorama', {
     "firstScene": "room_5",
     "autoLoad": true,
     "sceneFadeDuration": 800,
-    "hotSpotDebug": true
+    "hotSpotDebug": false // Убрали крестик по центру экрана
   },
   "scenes": scenes
 });
 
-// Подсветка активной кнопки в меню при переходе
+// Подсказка координат в консоли (F12) по клику с зажатым Ctrl
+viewer.on('mousedown', function(event) {
+  if (event.ctrlKey) {
+    const coords = viewer.mouseEventToCoords(event);
+    console.log(`Комната: ${viewer.getScene()} | "pitch": ${coords[0].toFixed(1)}, "yaw": ${coords[1].toFixed(1)}`);
+  }
+});
+
 viewer.on('scenechange', sceneId => {
   document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
   const activeBtn = document.getElementById(`btn-${sceneId}`);
