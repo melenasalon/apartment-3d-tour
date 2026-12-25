@@ -101,12 +101,12 @@ rooms.forEach(room => {
     "title": room.title,
     "type": "cubemap",
  "cubeMap": [
-   `${room.id}/front.jpg`, // 23 (перед)
-   `${room.id}/right.jpg`, // 26 (право)
-   `${room.id}/back.jpg`,  // 29 (зад)
-   `${room.id}/left.jpg`,  // 32 (лево)
-   `${room.id}/up.jpg`,    // 35 (верх / потолок)
-   `${room.id}/down.jpg`   // 38 (низ / пол)
+   `${room.id}/front.jpg`, // перед (front)
+   `${room.id}/right.jpg`, // право (right)
+   `${room.id}/down.jpg`,  // зад (back)
+   `${room.id}/back.jpg`,  // лево (left)
+   `${room.id}/left.jpg`,  // верх / потолок (up)
+   `${room.id}/up.jpg`     // низ / пол (down)
  ],
     "hotSpots": transitions[room.id] || []
   };
