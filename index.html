@@ -10,6 +10,9 @@
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     #panorama { width: 100%; height: 100%; touch-action: none; }
 
+    /* Скрываем стандартную подпись комнаты слева внизу */
+    .pnlm-title-box, .pnlm-author-box { display: none !important; }
+
     /* Компактное сворачиваемое меню для ПК и смартфонов */
     .menu-wrapper {
       position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
@@ -35,15 +38,6 @@
     }
     .menu button:hover { background: #ffffff; }
     .menu button.active { background: #2563eb; color: #ffffff; }
-
-    /* Информер текущего ракурса и координат клика */
-    .debug-box {
-      position: absolute; bottom: 12px; right: 12px; z-index: 20;
-      background: rgba(0, 0, 0, 0.78); color: #00ff88;
-      font-family: monospace; font-size: 11px; padding: 6px 10px;
-      border-radius: 8px; pointer-events: none; line-height: 1.4;
-      border: 1px solid rgba(255,255,255,0.15);
-    }
   </style>
 </head>
 <body>
@@ -55,7 +49,6 @@
   <div class="menu" id="room-menu"></div>
 </div>
 
-<div class="debug-box" id="debug-box">Загрузка...</div>
 <div id="panorama"></div>
 
 <script>
@@ -120,7 +113,6 @@ const scenes = {};
 const menu = document.getElementById('room-menu');
 const menuToggle = document.getElementById('menu-toggle');
 const currentRoomLabel = document.getElementById('current-room-label');
-const debugBox = document.getElementById('debug-box');
 
 menuToggle.onclick = () => menu.classList.toggle('open');
 
@@ -135,7 +127,6 @@ rooms.forEach(room => {
   menu.appendChild(btn);
 
   scenes[room.id] = {
-    "title": room.title,
     "type": "cubemap",
     "yaw": room.id === "room_6" ? 90 : 0,
     "hfov": initialHfov,
@@ -172,12 +163,11 @@ let lastX = 0, lastY = 0;
 let velYaw = 0, velPitch = 0;
 let lastMoveTime = 0;
 
-// Цикл плавного инерционного движения после отпускания мыши/пальца
 function inertiaLoop() {
   if (!isDragging && (Math.abs(velYaw) > 0.01 || Math.abs(velPitch) > 0.01)) {
     viewer.setYaw(viewer.getYaw() + velYaw, false);
     viewer.setPitch(viewer.getPitch() + velPitch, false);
-    velYaw *= 0.92;   // Коэффициент плавного торможения (0.90 - быстрее, 0.95 - дольше)
+    velYaw *= 0.92;
     velPitch *= 0.92;
   }
   requestAnimationFrame(inertiaLoop);
@@ -185,10 +175,10 @@ function inertiaLoop() {
 requestAnimationFrame(inertiaLoop);
 
 panoEl.addEventListener('pointerdown', e => {
-  if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls') || e.ctrlKey) return;
+  if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls')) return;
   e.stopImmediatePropagation();
   isDragging = true;
-  velYaw = 0; // Мгновенно останавливаем инерцию при касании
+  velYaw = 0;
   velPitch = 0;
   lastX = e.clientX;
   lastY = e.clientY;
@@ -210,7 +200,6 @@ window.addEventListener('pointermove', e => {
   viewer.setYaw(viewer.getYaw() + dYaw, false);
   viewer.setPitch(viewer.getPitch() + dPitch, false);
 
-  // Запоминаем скорость импульса для инерции (с плавным сглаживанием)
   velYaw = velYaw * 0.4 + dYaw * 0.6;
   velPitch = velPitch * 0.4 + dPitch * 0.6;
 }, true);
@@ -219,7 +208,6 @@ window.addEventListener('pointerup', e => {
   if (!isDragging) return;
   e.stopImmediatePropagation();
   isDragging = false;
-  // Если палец/мышь замерли перед отпусканием (> 60 мс), обнуляем инерцию
   if (performance.now() - lastMoveTime > 60) {
     velYaw = 0;
     velPitch = 0;
@@ -228,7 +216,7 @@ window.addEventListener('pointerup', e => {
 
 ['mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend'].forEach(evtName => {
   panoEl.addEventListener(evtName, e => {
-    if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls') || e.ctrlKey) return;
+    if (e.target.closest('.pnlm-hotspot-base') || e.target.closest('.pnlm-controls')) return;
     e.stopImmediatePropagation();
   }, true);
 });
@@ -239,23 +227,6 @@ panoEl.addEventListener('wheel', e => {
   const step = e.deltaY > 0 ? 6 : -6;
   viewer.setHfov(viewer.getHfov() + step, false);
 }, { passive: false, capture: true });
-
-let lastClickText = "";
-setInterval(() => {
-  const sceneId = viewer.getScene();
-  if (!sceneId) return;
-  const p = viewer.getPitch().toFixed(1);
-  const y = viewer.getYaw().toFixed(1);
-  const h = viewer.getHfov().toFixed(0);
-  debugBox.innerHTML = `Сцена: <b>${sceneId}</b><br>Взгляд: pitch ${p}, yaw ${y} (hfov ${h})${lastClickText}`;
-}, 200);
-
-panoEl.addEventListener('mousedown', function(event) {
-  if (event.ctrlKey) {
-    const coords = viewer.mouseEventToCoords(event);
-    lastClickText = `<br>Точка клика: "pitch": ${coords[0].toFixed(1)}, "yaw": ${coords[1].toFixed(1)}`;
-  }
-}, true);
 
 viewer.on('scenechange', sceneId => {
   velYaw = 0;
