@@ -9,30 +9,58 @@
   <style>
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     #panorama { width: 100%; height: 100%; }
-    .menu {
+
+    /* Компактное сворачиваемое меню для ПК и смартфонов */
+    .menu-wrapper {
       position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
-      z-index: 10; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
-      background: rgba(20, 20, 20, 0.75); backdrop-filter: blur(6px);
-      padding: 8px 12px; border-radius: 10px; max-width: 94%;
-      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+      z-index: 20; display: flex; flex-direction: column; align-items: center;
+      width: max-content; max-width: 92%;
     }
+    .menu-toggle {
+      background: rgba(20, 20, 20, 0.85); color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      padding: 8px 16px; border-radius: 20px; cursor: pointer;
+      font-size: 14px; font-weight: 500; backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; align-items: center; gap: 8px;
+    }
+    .menu {
+      margin-top: 8px; display: none; flex-wrap: wrap; gap: 6px; justify-content: center;
+      background: rgba(20, 20, 20, 0.85); backdrop-filter: blur(8px);
+      padding: 10px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+    }
+    .menu.open { display: flex; }
     .menu button {
-      background: rgba(255, 255, 255, 0.9); color: #111; border: none;
-      padding: 6px 12px; border-radius: 6px; cursor: pointer;
-      font-size: 13px; font-weight: 500; transition: all 0.2s;
+      background: rgba(255, 255, 255, 0.92); color: #111; border: none;
+      padding: 7px 12px; border-radius: 6px; cursor: pointer;
+      font-size: 13px; font-weight: 500; transition: 0.2s;
     }
-    .menu button:hover { background: #ffffff; transform: translateY(-1px); }
+    .menu button:hover { background: #ffffff; }
     .menu button.active { background: #2563eb; color: #ffffff; }
+
+    /* Информер текущего ракурса и координат клика (для настройки) */
+    .debug-box {
+      position: absolute; bottom: 12px; right: 12px; z-index: 20;
+      background: rgba(0, 0, 0, 0.78); color: #00ff88;
+      font-family: monospace; font-size: 12px; padding: 8px 12px;
+      border-radius: 8px; pointer-events: none; line-height: 1.4;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
   </style>
 </head>
 <body>
 
-<div class="menu" id="room-menu"></div>
+<div class="menu-wrapper">
+  <button class="menu-toggle" id="menu-toggle">
+    <span id="current-room-label">Прихожая 2</span> ▾
+  </button>
+  <div class="menu" id="room-menu"></div>
+</div>
+
+<div class="debug-box" id="debug-box">Загрузка...</div>
 <div id="panorama"></div>
 
 <script>
 const rooms = [
-  { id: "room_6", title: "Прихожая 2" }, // Стартовая комната
+  { id: "room_6", title: "Прихожая 2" },
   { id: "room_5", title: "Прихожая 1" },
   { id: "room_9", title: "Туалет" },
   { id: "room_0", title: "Гостиная 1" },
@@ -88,12 +116,20 @@ const transitions = {
 
 const scenes = {};
 const menu = document.getElementById('room-menu');
+const menuToggle = document.getElementById('menu-toggle');
+const currentRoomLabel = document.getElementById('current-room-label');
+const debugBox = document.getElementById('debug-box');
+
+menuToggle.onclick = () => menu.classList.toggle('open');
 
 rooms.forEach(room => {
   const btn = document.createElement('button');
   btn.textContent = room.title;
   btn.id = `btn-${room.id}`;
-  btn.onclick = () => viewer.loadScene(room.id);
+  btn.onclick = () => {
+    viewer.loadScene(room.id);
+    menu.classList.remove('open'); // Сворачиваем меню после выбора
+  };
   menu.appendChild(btn);
 
   scenes[room.id] = {
@@ -118,17 +154,39 @@ const viewer = pannellum.viewer('panorama', {
     "autoLoad": true,
     "sceneFadeDuration": 800,
     "hotSpotDebug": false,
-    "hfov": 110,     // Максимально широкий угол обзора при входе в каждую комнату
-    "maxHfov": 110   // Разрешить отдалять зум колесиком мыши / пальцами до максимума
+    "hfov": 110,
+    "maxHfov": 110
   },
   "scenes": scenes
 });
 
+// Обновление индикатора ракурса в реальном времени
+let lastClickText = "";
+setInterval(() => {
+  const sceneId = viewer.getScene();
+  if (!sceneId) return;
+  const p = viewer.getPitch().toFixed(1);
+  const y = viewer.getYaw().toFixed(1);
+  const h = viewer.getHfov().toFixed(0);
+  debugBox.innerHTML = `Сцена: <b>${sceneId}</b><br>Взгляд: pitch ${p}, yaw ${y} (hfov ${h})${lastClickText}`;
+}, 200);
+
+// Клик с зажатым Ctrl фиксирует точку для стрелки перехода
+viewer.on('mousedown', function(event) {
+  if (event.ctrlKey) {
+    const coords = viewer.mouseEventToCoords(event);
+    lastClickText = `<br>Точка клика: "pitch": ${coords[0].toFixed(1)}, "yaw": ${coords[1].toFixed(1)}`;
+  }
+});
 
 viewer.on('scenechange', sceneId => {
+  menu.classList.remove('open'); // Скрываем меню при переходе по стрелке
   document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
   const activeBtn = document.getElementById(`btn-${sceneId}`);
-  if (activeBtn) activeBtn.classList.add('active');
+  if (activeBtn) {
+    activeBtn.classList.add('active');
+    currentRoomLabel.textContent = activeBtn.textContent;
+  }
 });
 document.getElementById('btn-room_6').classList.add('active');
 </script>
